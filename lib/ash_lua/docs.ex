@@ -302,12 +302,20 @@ defmodule AshLua.Docs do
     `forbidden`, `forbidden_field`, `invalid_primary_key`, `unknown_field`
     (a name that does not exist, in `fields`, `filter`, or `sort` — see
     `vars.path`), `no_such_filter_predicate`, `invalid_filter_value`,
-    `invalid_filter`, `invalid_sort`, `invalid_limit`, `invalid_offset`,
-    `invalid_page`, `invalid_table_key` (a function, table, or userdata used
-    as a table key in a call's arguments; see `vars.path`), `invalid_value`
-    (a function, userdata, or table that contains itself passed as a value in
-    a call's arguments; see `vars.path`), and a fallback `unknown_error`
-    (with a `vars.uuid` to look up in host logs).
+    `invalid_filter`, `invalid_sort`, `unsortable_field`, `invalid_limit`,
+    `invalid_offset`, `invalid_page`, `invalid_table_key` (a function, table,
+    or userdata used as a table key in a call's arguments; see `vars.path`),
+    `invalid_value` (a function, userdata, or table that contains itself
+    passed as a value in a call's arguments; see `vars.path`), and a fallback
+    `unknown_error` (with a `vars.uuid` to look up in host logs).
+
+    When the error is about the operation the script called, two codes also
+    say what would have worked. `no_such_input` carries `vars.valid_inputs`,
+    the keys the operation accepts in `input`, and `vars.did_you_mean`, zero
+    or more of those keys closest to the one that was sent, best first;
+    `vars.name` is the key that was sent. `unsortable_field` carries
+    `vars.sortable_fields`, the fields of that record type that `sort`
+    accepts.
 
     `fields` lists the field names this error pertains to and is useful for
     surfacing validation problems next to form inputs. `vars` is a free-form

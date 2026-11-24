@@ -631,7 +631,8 @@ defmodule AshLua.Runtime do
         run_action_callback(resource, action, manifest, args, state)
       rescue
         exception ->
-          encode_host_exception(state, resource, action, exception, __STACKTRACE__)
+          call = %{manifest: manifest, resource: resource, action: action, input: nil}
+          encode_host_exception(state, call, exception, __STACKTRACE__)
       end
     end
   end
@@ -643,14 +644,17 @@ defmodule AshLua.Runtime do
   # exceptions inside actions) render through the normal per-leaf protocol;
   # anything else becomes an opaque `unknown_error` whose uuid is logged with
   # the full exception by the encoder.
-  defp encode_host_exception(state, resource, action, exception, stacktrace) do
+  defp encode_host_exception(state, call, exception, stacktrace) do
     error = Ash.Error.to_error_class(exception, stacktrace: stacktrace)
-    encode_action_error_response(state, resource, action, error)
+    encode_action_error_response(state, call, error)
   end
 
   defp run_action_callback(resource, action, manifest, args, state) do
     case state |> decode_call_args(args) |> split_call_input() do
       {:ok, action_input, controls} ->
+        # What error rendering needs to know about this call, including the
+        # input keys as the script sent them.
+        call = %{manifest: manifest, resource: resource, action: action, input: action_input}
         ash_opts = build_ash_opts(state)
         {fields_input, controls} = Map.pop(controls, "fields")
         {operation, controls} = Map.pop(controls, "operation")
@@ -672,7 +676,7 @@ defmodule AshLua.Runtime do
               controls,
               ash_opts,
               fields_input,
-              manifest,
+              call,
               state
             )
 
@@ -680,6 +684,7 @@ defmodule AshLua.Runtime do
             case validate_operation_field(manifest, resource, action, raw_operation) do
               :ok ->
                 operation_call(
+                  call,
                   resource,
                   action,
                   action_input,
@@ -690,7 +695,7 @@ defmodule AshLua.Runtime do
                 )
 
               {:error, reason} ->
-                encode_action_error_response(state, resource, action, reason)
+                encode_action_error_response(state, call, reason)
             end
 
           true ->
@@ -778,10 +783,10 @@ defmodule AshLua.Runtime do
     }
   end
 
-  defp regular_call(resource, action, input, controls, ash_opts, fields_input, manifest, state) do
+  defp regular_call(resource, action, input, controls, ash_opts, fields_input, call, state) do
     controls = maybe_require_page(controls, action, state)
 
-    case AshLua.Fields.for_action(manifest, resource, action, fields_input) do
+    case AshLua.Fields.for_action(call.manifest, resource, action, fields_input) do
       {:ok, {select, load, template}} ->
         case dispatch(resource, action, input, controls, ash_opts, select, load) do
           {:ok, result} ->
@@ -797,15 +802,15 @@ defmodule AshLua.Runtime do
             {[true, nil], state}
 
           {:error, error} ->
-            encode_action_error_response(state, resource, action, error)
+            encode_action_error_response(state, call, error)
         end
 
       {:error, reason} ->
-        encode_action_error_response(state, resource, action, reason)
+        encode_action_error_response(state, call, reason)
     end
   end
 
-  defp operation_call(resource, action, input, controls, ash_opts, operation, state) do
+  defp operation_call(call, resource, action, input, controls, ash_opts, operation, state) do
     case run_read_operation(resource, action, input, controls, ash_opts, operation) do
       {:ok, value} ->
         {encoded, state} =
@@ -814,10 +819,10 @@ defmodule AshLua.Runtime do
         {[encoded, nil], state}
 
       {:operation_error, reason} ->
-        encode_action_error_response(state, resource, action, reason)
+        encode_action_error_response(state, call, reason)
 
       {:error, error} ->
-        encode_action_error_response(state, resource, action, error)
+        encode_action_error_response(state, call, error)
     end
   end
 
@@ -836,11 +841,11 @@ defmodule AshLua.Runtime do
 
   defp validate_operation_field(_manifest, _resource, _action, _operation), do: :ok
 
-  defp encode_action_error_response(state, resource, action, error) do
+  defp encode_action_error_response(state, call, error) do
     encoded_error =
       error
-      |> Encoder.encode_error()
-      |> AshLua.FieldNames.to_lua_error(resource, action)
+      |> Encoder.encode_error(call)
+      |> AshLua.FieldNames.to_lua_error(call.resource, call.action)
 
     {encoded, state} = Lua.encode!(state, encoded_error)
     {[nil, encoded], state}

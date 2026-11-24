@@ -565,12 +565,19 @@ defmodule AshLua.Encoder do
   and the full per-error list in `errors`. Consumers that want a one-line summary should pick
   the appropriate entry from `errors` themselves rather than read a top-level message — joining
   or first-pick'ing here would silently mislead in the multi-error case.
+
+  `call` names the operation the script called, as
+  `%{manifest: manifest, resource: resource, action: manifest_action, input: input}`, where the
+  optional `input` is the `input` table as the script sent it. When it is given, an unknown input
+  (`no_such_input`) about that operation lists the inputs it takes and suggests zero or more of
+  the closest, and an unsortable field (`unsortable_field`) on its resource lists the fields
+  `sort` accepts, in Lua-facing names.
   """
-  @spec encode_error(term()) :: map()
-  def encode_error(error) do
+  @spec encode_error(term(), map() | nil) :: map()
+  def encode_error(error, call \\ nil) do
     %{
       "class" => error_class(error),
-      "errors" => error |> unwrap_errors() |> Enum.map(&render_error/1)
+      "errors" => error |> unwrap_errors() |> Enum.map(&render_error(&1, call))
     }
   end
 
@@ -598,10 +605,11 @@ defmodule AshLua.Encoder do
     end)
   end
 
-  defp render_error(error) do
+  defp render_error(error, call) do
     if AshLua.Error.impl_for(error) do
       error
       |> AshLua.Error.to_error()
+      |> AshLua.ErrorHints.add(error, call)
       |> stringify_error_map()
     else
       log_unknown_error(error)

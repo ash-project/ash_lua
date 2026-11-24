@@ -300,13 +300,32 @@ defmodule AshLua.Eval do
   end
 
   defp normalize_error_leaf(%{} = leaf) do
-    Map.update(leaf, "fields", [], fn
+    leaf
+    |> Map.update("fields", [], fn
       fields when is_list(fields) -> fields
       _ -> []
     end)
+    |> normalize_list_vars()
   end
 
   defp normalize_error_leaf(other), do: other
+
+  # Likewise the list-valued `vars` of `no_such_input` and `unsortable_field`,
+  # which are empty for an operation with no inputs or a guess with no close
+  # match.
+  defp normalize_list_vars(%{"vars" => %{} = vars} = leaf) do
+    vars =
+      Enum.reduce(~w(did_you_mean valid_inputs sortable_fields), vars, fn key, vars ->
+        case vars do
+          %{^key => empty} when empty == %{} -> Map.put(vars, key, [])
+          _ -> vars
+        end
+      end)
+
+    %{leaf | "vars" => vars}
+  end
+
+  defp normalize_list_vars(leaf), do: leaf
 
   defp scalar_error_message(value) when is_binary(value), do: AshLua.Encoder.encode_result(value)
   defp scalar_error_message(value) when is_number(value), do: to_string(value)

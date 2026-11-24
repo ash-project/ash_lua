@@ -14,7 +14,7 @@ defmodule AshLua.Test.Surface.Page do
   end
 
   lua do
-    field_names title: "headline", featured?: "featured"
+    field_names title: "headline", featured?: "featured", body: "bodyText"
     argument_names summarize: [title_text: "headlineText"]
   end
 
@@ -54,6 +54,11 @@ defmodule AshLua.Test.Surface.Page do
     attribute :featured?, :boolean do
       default false
       public? true
+    end
+
+    attribute :body, :string do
+      public? true
+      sortable? false
     end
   end
 end

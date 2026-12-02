@@ -14,10 +14,10 @@ defmodule AshLua.ErrorHintsTest do
     schedule_config slug status tag title
   )
 
-  # The fields of `posts.post` that a sort accepts. `schedule_config` is an
-  # embedded type, which Ash does not sort, so it is not among them.
+  # The fields of `posts.post` that Ash says can be sorted on. It leaves out
+  # `schedule_config`, an embedded type, and `metadata`, a map.
   @post_sortable ~w(
-    author_id body comment_count content coordinates id metadata price
+    author_id body comment_count content coordinates id price
     published slug status tag title title_downcase title_prefixed
   )
 
@@ -207,7 +207,7 @@ defmodule AshLua.ErrorHintsTest do
   end
 
   describe "unsortable_field" do
-    test "lists the fields sort accepts" do
+    test "lists the fields that can be sorted on" do
       leaf =
         error_leaf(
           ~S|posts.post.read({ sort = "comments" })|,
@@ -230,6 +230,9 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       refute "schedule_config" in leaf["vars"]["sortable_fields"]
+
+      # A second record, so each sort compares something.
+      {:ok, _} = Ash.create(Post, %{title: "more hints", published: true})
 
       for field <- leaf["vars"]["sortable_fields"] do
         assert {:ok, %{error: nil}} =
@@ -285,7 +288,7 @@ defmodule AshLua.ErrorHintsTest do
           resource: Post,
           action: :create,
           input: "titel",
-          inputs: ["title"]
+          inputs: Ash.Resource.Info.action_inputs(Post, :create)
         )
 
       %{manifest: manifest, entrypoint: entrypoint, error: error}
@@ -306,16 +309,10 @@ defmodule AshLua.ErrorHintsTest do
       # Jaro distance to "titel": title 0.933, titled and titles 0.878 (a tie,
       # broken by name), titlebar 0.808, titular 0.790, body below 0.5.
       inputs = ~w(body title titled titles titlebar titular)a
+      error = %{context.error | inputs: inputs}
+      call = %{manifest: context.manifest, resource: Post, action: context.entrypoint.action}
 
-      action = %Ash.Info.Manifest.Action{
-        name: :create,
-        type: :create,
-        inputs: Enum.map(inputs, &%Ash.Info.Manifest.Argument{name: &1})
-      }
-
-      call = %{manifest: context.manifest, resource: Post, action: action}
-
-      assert %{"errors" => [leaf]} = AshLua.Encoder.encode_error(context.error, call)
+      assert %{"errors" => [leaf]} = AshLua.Encoder.encode_error(error, call)
       assert leaf["vars"]["did_you_mean"] == ["title", "titled", "titles", "titlebar"]
       assert leaf["vars"]["valid_inputs"] == Enum.sort(Enum.map(inputs, &Atom.to_string/1))
     end

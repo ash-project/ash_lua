@@ -314,8 +314,8 @@ defmodule AshLua.Docs do
     the keys the operation accepts in `input`, and `vars.did_you_mean`, zero
     or more of those keys closest to the one that was sent, best first;
     `vars.name` is the key that was sent. `unsortable_field` carries
-    `vars.sortable_fields`, the fields of that record type that `sort`
-    accepts.
+    `vars.sortable_fields`, the fields of that record type that can be
+    sorted on.
 
     `fields` lists the field names this error pertains to and is useful for
     surfacing validation problems next to form inputs. `vars` is a free-form

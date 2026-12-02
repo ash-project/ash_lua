@@ -61,4 +61,12 @@ defmodule AshLua.Test.Surface.Page do
       sortable? false
     end
   end
+
+  calculations do
+    # Sortable in Ash, but only with an argument, which a script's `sort` can't pass.
+    calculate :headline_with, :string, expr(title <> ^arg(:suffix)) do
+      public? true
+      argument :suffix, :string, allow_nil?: false
+    end
+  end
 end

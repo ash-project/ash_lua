@@ -571,7 +571,7 @@ defmodule AshLua.Encoder do
   optional `input` is the `input` table as the script sent it. When it is given, an unknown input
   (`no_such_input`) about that operation lists the inputs it takes and suggests zero or more of
   the closest, and an unsortable field (`unsortable_field`) on its resource lists the fields
-  `sort` accepts, in Lua-facing names.
+  that can be sorted on, in Lua-facing names.
   """
   @spec encode_error(term(), map() | nil) :: map()
   def encode_error(error, call \\ nil) do

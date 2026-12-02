@@ -1169,12 +1169,8 @@ defmodule AshLua.Runtime do
       reraise(ArgumentError, "Unknown key #{inspect(k)} in page options", __STACKTRACE__)
   end
 
-  # An update or delete acts on the one record its primary key names, so every
-  # primary key field must be given, as a value of that field's type. Without
-  # this, a missing field would leave the lookup unfiltered, or filtered on only
-  # part of the key, and a table would be read as filter operators; either way
-  # the action could run on another record. The attribute a resource is
-  # multitenant by needs no value when a tenant is set: the tenant names it.
+  # Every primary key field is required and cast, so a partial or malformed key
+  # can't match some other record. The tenant supplies the multitenancy attribute.
   defp split_primary_key_filter(resource, input, tenant) do
     pk_fields = Ash.Resource.Info.primary_key(resource)
     string_keys = Enum.map(pk_fields, &Atom.to_string/1)

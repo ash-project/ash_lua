@@ -712,13 +712,22 @@ defmodule AshLua.Docs do
 
   defp abridged_pk_inputs(%Manifest.Action{type: type}, resource)
        when type in [:update, :destroy] do
-    Enum.map(
-      resource.primary_key,
-      &"#{AshLua.FieldNames.to_lua_field_name(resource.module, &1)}!"
-    )
+    Enum.map(resource.primary_key, fn pk ->
+      required = if named_by_tenant?(resource, pk), do: "", else: "!"
+      "#{AshLua.FieldNames.to_lua_field_name(resource.module, pk)}#{required}"
+    end)
   end
 
   defp abridged_pk_inputs(_action, _resource), do: []
+
+  # With attribute multitenancy the tenant supplies this primary key field.
+  defp named_by_tenant?(
+         %Manifest.Resource{multitenancy: %{strategy: :attribute, attribute: attribute}},
+         field
+       ),
+       do: attribute == field
+
+  defp named_by_tenant?(_resource, _field), do: false
 
   defp abridged_return(%Manifest.Action{type: :read, get?: true}, module, _type_lookup),
     do: "`#{resource_path(module)}` or nil"
@@ -1101,7 +1110,11 @@ defmodule AshLua.Docs do
 
       lua_name = AshLua.FieldNames.to_lua_field_name(resource.module, pk)
 
-      "| `input.#{lua_name}` | #{type_text} | yes | identifies the record |"
+      if named_by_tenant?(resource, pk) do
+        "| `input.#{lua_name}` | #{type_text} | no | identifies the record; taken from the tenant when one is set |"
+      else
+        "| `input.#{lua_name}` | #{type_text} | yes | identifies the record |"
+      end
     end)
   end
 

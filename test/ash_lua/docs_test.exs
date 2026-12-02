@@ -165,6 +165,19 @@ defmodule AshLua.DocsTest do
       assert delete_md =~ "| `input.id` |"
     end
 
+    test "a primary key field the tenant supplies is not required" do
+      opts = [otp_app: :ash_lua_primary_keys]
+      {:ok, md} = AshLua.Docs.callable_doc(opts, "primary_keys.org_note.update")
+
+      assert md =~ "| `input.id` | `uuid` | yes | identifies the record |"
+
+      assert md =~
+               "| `input.org_id` | `string` | no | identifies the record; taken from the tenant"
+
+      assert AshLua.Docs.abridged_doc(opts) =~
+               "primary_keys.org_note.update` (title: string, id!, org_id)"
+    end
+
     test "generic (call) renders its inputs and return type" do
       {:ok, md} = AshLua.Docs.callable_doc(opts(), "posts.post.word_count")
 

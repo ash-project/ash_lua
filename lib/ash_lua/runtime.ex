@@ -1007,31 +1007,31 @@ defmodule AshLua.Runtime do
   end
 
   defp dispatch(resource, %{type: :update} = action, input, _controls, opts, select, load) do
-    {filter, input} = split_primary_key_filter(resource, input)
+    with {:ok, filter, input} <- split_primary_key_filter(resource, input, opts[:tenant]) do
+      bulk_extras =
+        []
+        |> append_if(select != [], {:select, select})
+        |> append_if(load_present?(load), {:load, load})
 
-    bulk_extras =
-      []
-      |> append_if(select != [], {:select, select})
-      |> append_if(load_present?(load), {:load, load})
-
-    resource
-    |> pk_query(filter, opts)
-    |> Ash.bulk_update(action.name, input, bulk_opts(resource, opts) ++ bulk_extras)
-    |> unwrap_bulk_result(filter, resource)
+      resource
+      |> pk_query(filter, opts)
+      |> Ash.bulk_update(action.name, input, bulk_opts(resource, opts) ++ bulk_extras)
+      |> unwrap_bulk_result(filter, resource)
+    end
   end
 
   defp dispatch(resource, %{type: :destroy} = action, input, _controls, opts, select, load) do
-    {filter, input} = split_primary_key_filter(resource, input)
+    with {:ok, filter, input} <- split_primary_key_filter(resource, input, opts[:tenant]) do
+      bulk_extras =
+        []
+        |> append_if(select != [], {:select, select})
+        |> append_if(load_present?(load), {:load, load})
 
-    bulk_extras =
-      []
-      |> append_if(select != [], {:select, select})
-      |> append_if(load_present?(load), {:load, load})
-
-    resource
-    |> pk_query(filter, opts)
-    |> Ash.bulk_destroy(action.name, input, bulk_opts(resource, opts) ++ bulk_extras)
-    |> unwrap_bulk_result(filter, resource)
+      resource
+      |> pk_query(filter, opts)
+      |> Ash.bulk_destroy(action.name, input, bulk_opts(resource, opts) ++ bulk_extras)
+      |> unwrap_bulk_result(filter, resource)
+    end
   end
 
   defp dispatch(resource, %{type: :action} = action, input, _controls, opts, _select, _load) do
@@ -1169,23 +1169,65 @@ defmodule AshLua.Runtime do
       reraise(ArgumentError, "Unknown key #{inspect(k)} in page options", __STACKTRACE__)
   end
 
-  defp split_primary_key_filter(resource, input) do
+  # An update or delete acts on the one record its primary key names, so every
+  # primary key field must be given, as a value of that field's type. Without
+  # this, a missing field would leave the lookup unfiltered, or filtered on only
+  # part of the key, and a table would be read as filter operators; either way
+  # the action could run on another record. The attribute a resource is
+  # multitenant by needs no value when a tenant is set: the tenant names it.
+  defp split_primary_key_filter(resource, input, tenant) do
     pk_fields = Ash.Resource.Info.primary_key(resource)
     string_keys = Enum.map(pk_fields, &Atom.to_string/1)
+    remaining = Map.drop(input, string_keys ++ pk_fields)
+    named_by_tenant = tenant_attribute(resource, tenant)
 
-    filter =
+    {filter, errors} =
       pk_fields
       |> Enum.zip(string_keys)
-      |> Enum.reduce(%{}, fn {atom_key, string_key}, acc ->
-        case fetch_either(input, atom_key, string_key) do
-          {:ok, value} -> Map.put(acc, atom_key, value)
-          :error -> acc
+      |> Enum.reduce({%{}, []}, fn {atom_key, string_key}, {filter, errors} ->
+        case primary_key_value(resource, input, atom_key, string_key) do
+          {:ok, value} -> {Map.put(filter, atom_key, value), errors}
+          {:error, :missing} when atom_key == named_by_tenant -> {filter, errors}
+          {:error, :missing} -> {filter, [required_error(resource, atom_key) | errors]}
+          {:error, error} -> {filter, [error | errors]}
         end
       end)
 
-    remaining = Map.drop(input, string_keys ++ pk_fields)
+    case errors do
+      [] -> {:ok, filter, remaining}
+      errors -> {:error, errors |> Enum.reverse() |> Ash.Error.to_error_class()}
+    end
+  end
 
-    {filter, remaining}
+  defp tenant_attribute(_resource, nil), do: nil
+
+  defp tenant_attribute(resource, _tenant) do
+    if Ash.Resource.Info.multitenancy_strategy(resource) == :attribute do
+      Ash.Resource.Info.multitenancy_attribute(resource)
+    end
+  end
+
+  defp primary_key_value(resource, input, atom_key, string_key) do
+    case fetch_either(input, atom_key, string_key) do
+      {:ok, value} when not is_nil(value) -> cast_primary_key_value(resource, atom_key, value)
+      _missing -> {:error, :missing}
+    end
+  end
+
+  defp required_error(resource, field) do
+    Ash.Error.Changes.Required.exception(field: field, type: :attribute, resource: resource)
+  end
+
+  defp cast_primary_key_value(resource, field, value) do
+    attribute = Ash.Resource.Info.attribute(resource, field)
+
+    case Ash.Type.cast_input(attribute.type, value, attribute.constraints) do
+      {:ok, cast} when not is_nil(cast) ->
+        {:ok, cast}
+
+      _invalid ->
+        {:error, Ash.Error.Invalid.InvalidPrimaryKey.exception(resource: resource, value: value)}
+    end
   end
 
   defp fetch_either(map, atom_key, string_key) do
@@ -1200,7 +1242,7 @@ defmodule AshLua.Runtime do
     resource
     |> Ash.Query.new()
     |> apply_query_opts(opts)
-    |> Ash.Query.do_filter(Map.to_list(filter))
+    |> Ash.Query.do_filter(Enum.map(filter, fn {field, value} -> {field, [eq: value]} end))
     |> Ash.Query.limit(1)
   end
 

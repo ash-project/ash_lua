@@ -13,5 +13,6 @@ Ash.DataLayer.Mnesia.start(AshLua.Test.Posts)
 # in config/test.exs, which warns about configuring apps that don't exist.
 Application.put_env(:ash_lua_colliding_type_names, :ash_domains, [AshLua.Test.CollidingTypeNames])
 Application.put_env(:ash_lua_actor_docs, :ash_domains, [AshLua.Test.ActorDocs])
+Application.put_env(:ash_lua_primary_keys, :ash_domains, [AshLua.Test.PrimaryKeys])
 
 ExUnit.start()

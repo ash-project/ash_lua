@@ -311,9 +311,8 @@ defmodule AshLua.Docs do
 
     When the error is about the operation the script called, two codes also
     say what would have worked. `no_such_input` carries `vars.valid_inputs`,
-    the keys the operation accepts in `input`, and `vars.did_you_mean`, zero
-    or more of those keys closest to the one that was sent, best first;
-    `vars.name` is the key that was sent. `unsortable_field` carries
+    the keys the operation accepts in `input`, and `vars.name`, the key that
+    was sent. `unsortable_field` carries
     `vars.sortable_fields`, the fields of that record type that can be
     sorted on.
 

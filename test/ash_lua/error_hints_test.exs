@@ -28,7 +28,7 @@ defmodule AshLua.ErrorHintsTest do
   end
 
   describe "no_such_input" do
-    test "a create lists the inputs it takes and suggests the closest" do
+    test "a create lists the inputs it takes" do
       leaf =
         error_leaf(
           ~S|posts.post.create({ input = { title = "t", titel = "x" } })|,
@@ -38,10 +38,9 @@ defmodule AshLua.ErrorHintsTest do
       assert leaf["fields"] == ["titel"]
       assert leaf["vars"]["name"] == "titel"
       assert leaf["vars"]["valid_inputs"] == @post_inputs
-      assert leaf["vars"]["did_you_mean"] == ["title"]
 
       assert leaf["message"] ==
-               "no such input `titel`; did you mean `title`? Valid inputs: " <>
+               "no such input `titel`; valid inputs: " <>
                  Enum.map_join(@post_inputs, ", ", &"`#{&1}`")
     end
 
@@ -53,7 +52,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == Enum.sort(["id" | @post_inputs])
-      assert leaf["vars"]["did_you_mean"] == ["title"]
     end
 
     test "an update that accepts nothing lists only the primary key", %{post: post} do
@@ -64,7 +62,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == ["id"]
-      assert leaf["vars"]["did_you_mean"] == []
       assert leaf["message"] == "no such input `published`; valid inputs: `id`"
     end
 
@@ -86,7 +83,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == ["limit"]
-      assert leaf["vars"]["did_you_mean"] == ["limit"]
     end
 
     test "a read without arguments says it takes no inputs, on the operation path too" do
@@ -97,7 +93,6 @@ defmodule AshLua.ErrorHintsTest do
         leaf = error_leaf(call, "no_such_input")
 
         assert leaf["vars"]["valid_inputs"] == []
-        assert leaf["vars"]["did_you_mean"] == []
         assert leaf["message"] == "no such input `limit`; this operation takes no inputs"
       end
     end
@@ -110,7 +105,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == ["text"]
-      assert leaf["vars"]["did_you_mean"] == ["text"]
     end
 
     test "a renamed field is named as the script sent it" do
@@ -126,7 +120,7 @@ defmodule AshLua.ErrorHintsTest do
       assert leaf["message"] == "no such input `bodyText`; valid inputs: `featured`, `headline`"
     end
 
-    test "suggestions and valid inputs use renamed fields" do
+    test "valid inputs use renamed fields" do
       leaf =
         error_leaf(
           ~S|surface.page_create({ input = { headline = "x", featurd = true } })|,
@@ -134,7 +128,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == ["featured", "headline"]
-      assert leaf["vars"]["did_you_mean"] == ["featured"]
     end
 
     test "a renamed field's internal spelling is named as the script sent it" do
@@ -161,7 +154,7 @@ defmodule AshLua.ErrorHintsTest do
       assert leaf["message"] == "no such input `headline`; this operation takes no inputs"
     end
 
-    test "suggestions and valid inputs use renamed arguments" do
+    test "valid inputs use renamed arguments" do
       leaf =
         error_leaf(
           ~S|surface.page_summarize({ input = { headline = "x" } })|,
@@ -169,7 +162,6 @@ defmodule AshLua.ErrorHintsTest do
         )
 
       assert leaf["vars"]["valid_inputs"] == ["headlineText"]
-      assert leaf["vars"]["did_you_mean"] == ["headlineText"]
     end
 
     test "valid inputs match the input rows the docs list", %{post: post, page: page} do
@@ -303,18 +295,6 @@ defmodule AshLua.ErrorHintsTest do
 
       assert %{"errors" => [leaf]} = AshLua.Encoder.encode_error(context.error, call)
       assert leaf["vars"]["valid_inputs"] == @post_inputs
-    end
-
-    test "orders suggestions best first and drops those under the cutoff", context do
-      # Jaro distance to "titel": title 0.933, titled and titles 0.878 (a tie,
-      # broken by name), titlebar 0.808, titular 0.790, body below 0.5.
-      inputs = ~w(body title titled titles titlebar titular)a
-      error = %{context.error | inputs: inputs}
-      call = %{manifest: context.manifest, resource: Post, action: context.entrypoint.action}
-
-      assert %{"errors" => [leaf]} = AshLua.Encoder.encode_error(error, call)
-      assert leaf["vars"]["did_you_mean"] == ["title", "titled", "titles", "titlebar"]
-      assert leaf["vars"]["valid_inputs"] == Enum.sort(Enum.map(inputs, &Atom.to_string/1))
     end
 
     test "keeps the plain rendering without a call or for another operation", context do

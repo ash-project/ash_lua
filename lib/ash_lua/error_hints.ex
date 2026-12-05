@@ -20,8 +20,6 @@ defmodule AshLua.ErrorHints do
   alias Ash.Info.Manifest
   alias AshLua.FieldNames
 
-  @did_you_mean_threshold 0.8
-
   @type context :: %{
           required(:resource) => module(),
           required(:action) => Manifest.Action.t(),
@@ -37,15 +35,14 @@ defmodule AshLua.ErrorHints do
       ) do
     name = sent_key(context, error.input)
     valid_inputs = input_names(resource, action, error.inputs)
-    did_you_mean = did_you_mean(name, valid_inputs)
 
     %{
       rendered
-      | message: no_such_input_message(name, valid_inputs, did_you_mean),
+      | message: no_such_input_message(name, valid_inputs),
         vars:
           rendered.vars
           |> Map.new()
-          |> Map.merge(%{name: name, valid_inputs: valid_inputs, did_you_mean: did_you_mean})
+          |> Map.merge(%{name: name, valid_inputs: valid_inputs})
     }
   end
 
@@ -116,25 +113,12 @@ defmodule AshLua.ErrorHints do
     end
   end
 
-  defp did_you_mean(name, candidates) do
-    candidates
-    |> Enum.map(&{&1, String.jaro_distance(&1, name)})
-    |> Enum.filter(fn {_candidate, score} -> score >= @did_you_mean_threshold end)
-    |> Enum.sort_by(fn {candidate, score} -> {-score, candidate} end)
-    |> Enum.map(&elem(&1, 0))
-  end
-
-  defp no_such_input_message(name, [], _did_you_mean) do
+  defp no_such_input_message(name, []) do
     "no such input `#{name}`; this operation takes no inputs"
   end
 
-  defp no_such_input_message(name, valid_inputs, []) do
-    "no such input `#{name}`; valid inputs: #{code_list(valid_inputs, ", ")}"
-  end
-
-  defp no_such_input_message(name, valid_inputs, did_you_mean) do
-    "no such input `#{name}`; did you mean #{code_list(did_you_mean, " or ")}? " <>
-      "Valid inputs: #{code_list(valid_inputs, ", ")}"
+  defp no_such_input_message(name, valid_inputs) do
+    "no such input `#{name}`; valid inputs: #{code_list(valid_inputs)}"
   end
 
   defp unsortable_field_message([]) do
@@ -142,10 +126,10 @@ defmodule AshLua.ErrorHints do
   end
 
   defp unsortable_field_message(sortable_fields) do
-    "is not sortable; sortable fields: #{code_list(sortable_fields, ", ")}"
+    "is not sortable; sortable fields: #{code_list(sortable_fields)}"
   end
 
-  defp code_list(names, separator) do
-    Enum.map_join(names, separator, &"`#{&1}`")
+  defp code_list(names) do
+    Enum.map_join(names, ", ", &"`#{&1}`")
   end
 end

@@ -73,4 +73,83 @@ defmodule AshLua.EncoderTest do
       end
     end
   end
+
+  describe "encode_error/1" do
+    test "a bare Ash.Error.Query.NotFound is class invalid" do
+      error =
+        Ash.Error.Query.NotFound.exception(
+          primary_key: %{id: "00000000-0000-0000-0000-000000000000"},
+          resource: AshLua.Test.Posts.Post
+        )
+
+      assert %{"class" => "invalid", "errors" => [leaf]} = Encoder.encode_error(error)
+      assert leaf["code"] == "not_found"
+      assert leaf["fields"] == ["id"]
+      assert leaf["message"] == "could not be found"
+      assert leaf["short_message"] == "could not be found"
+    end
+
+    test "a list of Ash errors is class invalid and keeps each leaf" do
+      not_found =
+        Ash.Error.Query.NotFound.exception(
+          primary_key: %{id: "00000000-0000-0000-0000-000000000000"},
+          resource: AshLua.Test.Posts.Post
+        )
+
+      required =
+        Ash.Error.Changes.Required.exception(
+          field: :title,
+          type: :attribute,
+          resource: AshLua.Test.Posts.Post
+        )
+
+      assert %{"class" => "invalid", "errors" => leaves} =
+               Encoder.encode_error([not_found, required])
+
+      assert Enum.map(leaves, & &1["code"]) == ["not_found", "required"]
+      assert Enum.map(leaves, & &1["fields"]) == [["id"], ["title"]]
+    end
+
+    test "an already wrapped Ash.Error.Invalid keeps class invalid and its leaf" do
+      leaf_error =
+        Ash.Error.Query.NotFound.exception(
+          primary_key: %{id: "00000000-0000-0000-0000-000000000000"},
+          resource: AshLua.Test.Posts.Post
+        )
+
+      error = Ash.Error.to_error_class(leaf_error)
+
+      assert %{"class" => "invalid", "errors" => [leaf]} = Encoder.encode_error(error)
+      assert leaf["code"] == "not_found"
+      assert leaf["fields"] == ["id"]
+    end
+
+    test "an already wrapped error keeps both details for the same field" do
+      required = Ash.Error.Changes.Required.exception(field: :title, type: :attribute)
+
+      invalid =
+        Ash.Error.Changes.InvalidAttribute.exception(field: :title, message: "invalid title")
+
+      error = Ash.Error.Invalid.exception(errors: [required, invalid])
+
+      assert %{"class" => "invalid", "errors" => leaves} = Encoder.encode_error(error)
+      assert Enum.map(leaves, & &1["code"]) == ["required", "invalid_attribute"]
+    end
+
+    test "a FieldsError stays class invalid" do
+      error =
+        FieldsError.exception(
+          message: "invalid filter",
+          short_message: "invalid filter",
+          code: "invalid_filter",
+          fields: ["filter"],
+          vars: %{}
+        )
+
+      assert %{"class" => "invalid", "errors" => [leaf]} = Encoder.encode_error(error)
+      assert leaf["code"] == "invalid_filter"
+      assert leaf["fields"] == ["filter"]
+      assert leaf["message"] == "invalid filter"
+    end
+  end
 end

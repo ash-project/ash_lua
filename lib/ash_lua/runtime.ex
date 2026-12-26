@@ -1279,12 +1279,14 @@ defmodule AshLua.Runtime do
        do: {:ok, record}
 
   defp unwrap_bulk_result(%Ash.BulkResult{status: :success, records: []}, filter, resource) do
-    {:error, Ash.Error.Query.NotFound.exception(primary_key: filter, resource: resource)}
+    {:error,
+     Ash.Error.Query.NotFound.exception(primary_key: filter, resource: resource)
+     |> Ash.Error.to_error_class()}
   end
 
   defp unwrap_bulk_result(%Ash.BulkResult{errors: errors}, _filter, _resource)
        when errors != [] do
-    {:error, errors}
+    {:error, Ash.Error.to_error_class(errors)}
   end
 
   defp unwrap_bulk_result(%Ash.BulkResult{} = result, _filter, _resource) do

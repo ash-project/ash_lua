@@ -575,21 +575,28 @@ defmodule AshLua.Encoder do
   """
   @spec encode_error(term(), map() | nil) :: map()
   def encode_error(error, call \\ nil) do
+    error = normalize_error(error)
+
     %{
-      "class" => error_class(error),
+      "class" => error_class(error) || "unknown",
       "errors" => error |> unwrap_errors() |> Enum.map(&render_error(&1, call))
     }
   end
 
-  # Ash actions return errors already wrapped in an error class struct, so
-  # we just read the wrapper. Bare `AshLua.Errors.FieldsError`s (from our
-  # own field-selection layer) are always input-shape — classify as invalid.
+  # Only classify unwrapped errors and lists through Ash. Reclassifying a
+  # wrapped error can drop a required error for a field with another error.
+  defp normalize_error(error) when error in [nil, []], do: error
+
+  defp normalize_error(error) do
+    if error_class(error), do: error, else: Ash.Error.to_error_class(error)
+  end
+
   defp error_class(%Ash.Error.Invalid{}), do: "invalid"
   defp error_class(%Ash.Error.Forbidden{}), do: "forbidden"
   defp error_class(%Ash.Error.Framework{}), do: "framework"
   defp error_class(%Ash.Error.Unknown{}), do: "unknown"
   defp error_class(%AshLua.Errors.FieldsError{}), do: "invalid"
-  defp error_class(_), do: "unknown"
+  defp error_class(_), do: nil
 
   defp unwrap_errors([]), do: []
 

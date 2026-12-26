@@ -76,13 +76,14 @@ defmodule AshLua.PrimaryKeyTest do
     test "with an unknown primary key is not found" do
       before = snapshot()
 
-      leaf =
-        error_leaf(
-          run(
-            ~S|posts.post.update({ input = { id = "00000000-0000-0000-0000-000000000000", title = "x" } })|
-          )
+      result =
+        run(
+          ~S|posts.post.update({ input = { id = "00000000-0000-0000-0000-000000000000", title = "x" } })|
         )
 
+      leaf = error_leaf(result)
+
+      assert {nil, %{"class" => "invalid"}} = result
       assert leaf["code"] == "not_found"
       assert snapshot() == before
     end
@@ -126,6 +127,36 @@ defmodule AshLua.PrimaryKeyTest do
 
       assert snapshot() == Map.delete(before, first.id)
     end
+
+    test "with an unknown primary key is not found" do
+      before = snapshot()
+
+      result =
+        run(~S|posts.post.destroy({ input = { id = "00000000-0000-0000-0000-000000000000" } })|)
+
+      leaf = error_leaf(result)
+
+      assert {nil, %{"class" => "invalid"}} = result
+      assert leaf["code"] == "not_found"
+      assert snapshot() == before
+    end
+  end
+
+  test "update and destroy on a missing id use the same error class as get" do
+    {:error, get_error} = Ash.get(Post, "00000000-0000-0000-0000-000000000000")
+    get_class = AshLua.Encoder.encode_error(get_error)["class"]
+
+    {nil, update_error} =
+      run(
+        ~S|posts.post.update({ input = { id = "00000000-0000-0000-0000-000000000000", title = "x" } })|
+      )
+
+    {nil, destroy_error} =
+      run(~S|posts.post.destroy({ input = { id = "00000000-0000-0000-0000-000000000000" } })|)
+
+    assert get_class == "invalid"
+    assert update_error["class"] == get_class
+    assert destroy_error["class"] == get_class
   end
 
   describe "a composite primary key" do

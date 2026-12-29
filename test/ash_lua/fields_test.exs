@@ -92,7 +92,7 @@ defmodule AshLua.FieldsTest do
       record = first_record(result)
       assert record["title"] == "His post"
       assert is_map(record["author"]) or is_list(record["author"])
-      author = deep(record["author"])
+      author = record["author"]
       assert Map.keys(author) == ["id"]
       assert author["id"] == user.id
     end
@@ -110,7 +110,7 @@ defmodule AshLua.FieldsTest do
         """)
 
       record = first_record(result)
-      author = deep(record["author"])
+      author = record["author"]
       assert author["name"] == "Zach"
       assert author["email"] == "z@x"
       assert Map.keys(author) |> Enum.sort() == ["email", "name"]
@@ -160,7 +160,7 @@ defmodule AshLua.FieldsTest do
 
       record = first_record(result)
       # AshLua.Test.Posts.Money implements to_lua/2 → map, not a bare integer.
-      price = deep(record["price"])
+      price = record["price"]
       assert price["cents"] == 1599
       assert price["dollars"] == 15.99
     end
@@ -242,7 +242,7 @@ defmodule AshLua.FieldsTest do
         """)
 
       record = first_record(result)
-      meta = deep(record["metadata"])
+      meta = record["metadata"]
       assert meta["priority"] == 7
       assert meta["category"] == "x"
       refute Map.has_key?(meta, "notify")
@@ -261,7 +261,7 @@ defmodule AshLua.FieldsTest do
         """)
 
       record = first_record(result)
-      coords = deep(record["coordinates"])
+      coords = record["coordinates"]
       assert coords["latitude"] == 37.7
       refute Map.has_key?(coords, "longitude")
     end
@@ -283,9 +283,9 @@ defmodule AshLua.FieldsTest do
         """)
 
       record = first_record(result)
-      content = deep(record["content"])
+      content = record["content"]
       assert content["type"] == "text"
-      value = deep(content["value"])
+      value = content["value"]
       assert value["body"] == "hi"
       refute Map.has_key?(value, "word_count")
     end
@@ -522,7 +522,7 @@ defmodule AshLua.FieldsTest do
 
       record = deep(post)
       assert record["title"] == "Created"
-      author = deep(record["author"])
+      author = record["author"]
       assert author["name"] == "Author"
     end
 

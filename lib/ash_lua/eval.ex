@@ -192,7 +192,8 @@ defmodule AshLua.Eval do
   defp maybe_put(opts, key, value), do: Keyword.put(opts, key, value)
 
   defp do_run(script, eval_opts) do
-    {values, lua} = AshLua.eval!(script, eval_opts)
+    {source, build_opts} = Keyword.pop(eval_opts, :source, "<eval>")
+    {values, lua} = build_opts |> AshLua.Runtime.build() |> eval!(script, source)
     {result, error} = convert_return(values)
 
     {:ok, %{result: result, error: error, print_output: AshLua.Runtime.print_output(lua)}}
@@ -206,6 +207,25 @@ defmodule AshLua.Eval do
              format_lua_error(e, script, Keyword.get(eval_opts, :source)),
          print_output: []
        }}
+  end
+
+  # `Lua.eval!/3`, but the VM exception keeps its `:state`, which lua 1.1 removes. A table the
+  # script raised is a reference into that state.
+  defp eval!(lua, script, source) do
+    with {:ok, ast} <- Lua.Parser.parse_structured(script),
+         {:ok, main} <- Lua.Compiler.compile(ast, source: source) do
+      {:ok, values, state} = Lua.VM.execute(main, lua.state)
+      {Lua.VM.Value.decode_list(values, state), %{lua | state: state}}
+    else
+      # The script does not compile: `Lua.eval!/2` raises the reason.
+      {:error, _reason} -> Lua.eval!(lua, script)
+    end
+  rescue
+    e in [Lua.CompilerException, Lua.RuntimeException] ->
+      reraise e, __STACKTRACE__
+
+    e ->
+      reraise %{Lua.RuntimeException.exception(e) | original: e}, __STACKTRACE__
   end
 
   # The raised Lua value and the VM state at the point of failure both live on

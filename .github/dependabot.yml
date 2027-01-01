@@ -9,6 +9,12 @@ updates:
       all-dependencies:
         patterns:
           - '*'
+    ignore:
+      # These lose raised error tables, see the comment on `:lua` in mix.exs
+      - dependency-name: lua
+        versions:
+          - 1.1.0
+          - 1.2.0
     package-ecosystem: mix
     schedule:
       interval: monthly

@@ -117,7 +117,9 @@ defmodule AshLua.MixProject do
   defp deps do
     [
       {:ash, ash_version("~> 3.39")},
-      {:lua, "~> 1.0"},
+      # 1.1 and 1.2 drop the VM state from raised exceptions, which loses raised error tables.
+      # Needs `Lua.eval/3`, unreleased as of 1.2.0. See #36 and #37.
+      {:lua, "~> 1.0.0"},
       {:jason, "~> 1.2"},
       {:igniter, "~> 0.6", optional: true},
       {:spark, ">= 2.2.10"},

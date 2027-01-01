@@ -73,6 +73,16 @@ defmodule AshLua.EvalTest do
     assert err["message"] =~ "instruction budget exceeded"
   end
 
+  test "run/2 names the line and source of a runtime error" do
+    assert {:ok, %{error: %{"errors" => [%{"vars" => vars}]}}} =
+             AshLua.Eval.run("local x = nil\nreturn x.y",
+               otp_app: :ash_lua,
+               source: "script.lua"
+             )
+
+    assert %{"line" => 2, "source" => "script.lua"} = vars
+  end
+
   describe "host exceptions during a call" do
     import ExUnit.CaptureLog
 
